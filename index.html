@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ElseWhere</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      font-family: 'Courier New', monospace;
+    }
+
+    #stage {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    .region {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      grid-auto-flow: dense;
+      grid-auto-rows: 1fr;
+      overflow: hidden;
+      position: relative;
+    }
+
+    @media (max-width: 768px) {
+      #stage {
+        flex-direction: column;
+      }
+
+      .region {
+        flex: 0 0 50vh;
+        width: 100%;
+        height: 50vh;
+      }
+    }
+
+    /* ── cell ── */
+    .cell {
+      position: relative;
+      overflow: hidden;
+      outline: 0.5px solid rgba(255, 255, 255, 0.055);
+      cursor: grab;
+      will-change: grid-column, grid-row, opacity;
+    }
+
+    .cell:active {
+      cursor: grabbing;
+    }
+
+    .cell video.base {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .effect-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 2.8s ease;
+      pointer-events: none;
+    }
+
+    .effect-layer video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .cell.selected {
+      outline: 1px solid rgba(255, 255, 255, 0.42);
+      z-index: 10;
+    }
+
+    .cell.drag-over {
+      outline: 1px solid rgba(255, 255, 255, 0.72);
+      z-index: 20;
+    }
+
+
+    /* ── drag ghost ── */
+    #ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 900;
+      display: none;
+      overflow: hidden;
+      opacity: 0.6;
+      mix-blend-mode: normal;
+    }
+
+    #ghost video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* ── overlay + fullscreen ── */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.74);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 500;
+      cursor: pointer;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.9s ease, visibility 0.9s ease;
+    }
+
+    #overlay.on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    #fullview {
+      position: fixed;
+      inset: 4vh 4vw;
+      z-index: 600;
+      overflow: hidden;
+      background: #000;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.9s ease, visibility 0.9s ease;
+    }
+
+    #fullview.on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    #fullview video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .fullblend {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .fullblend video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+
+    /* ── intro ── */
+    @font-face {
+      font-family: 'HappinessGoheung';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_twelve@1.0/행복고흥L.woff') format('woff');
+      font-weight: 300;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'HappinessGoheung';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_twelve@1.0/행복고흥M.woff') format('woff');
+      font-weight: 500;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'HappinessGoheung';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_twelve@1.0/행복고흥B.woff') format('woff');
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    #intro {
+      position: fixed;
+      inset: 0;
+      background: #f7f7f7;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+      pointer-events: auto;
+    }
+
+    #intro-desc {
+      font-family: 'HappinessGoheung', sans-serif;
+      font-size: clamp(1.1rem, 2vw, 1.6rem);
+      color: #000;
+      text-align: center;
+      line-height: 1.9;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+    }
+
+    #intro-title {
+      font-family: 'HappinessGoheung', sans-serif;
+      font-weight: 300;
+      font-size: clamp(4rem, 11vw, 10rem);
+      color: #0509ff;
+      letter-spacing: -0.01em;
+      line-height: 1;
+      user-select: none;
+    }
+
+    #t-else {
+      display: inline-block;
+    }
+
+    #t-where {
+      display: inline-block;
+      cursor: pointer;
+      position: relative;
+      animation: tremor 2.6s ease-in-out infinite;
+    }
+
+    #where-box {
+      position: absolute;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    @keyframes tremor {
+
+      0%,
+      100% {
+        transform: translate(0px, 0px);
+      }
+
+      20% {
+        transform: translate(0.5px, -0.4px);
+      }
+
+      40% {
+        transform: translate(-1px, 1px);
+      }
+
+      60% {
+        transform: translate(0.4px, 0.4px);
+      }
+
+      80% {
+        transform: translate(-0.3px, -0.3px);
+      }
+    }
+
+    #ripple-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 1999;
+      pointer-events: none;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="stage">
+    <div class="region" id="kr"></div>
+    <div class="region" id="nb"></div>
+  </div>
+
+  <div id="ghost"></div>
+  <div id="overlay"></div>
+  <div id="fullview"></div>
+
+  <canvas id="ripple-canvas"></canvas>
+  <div id="intro">
+    <h1 id="intro-title"><span id="t-else">Else</span> <span id="t-where">Where<svg id="where-box" viewBox="0 0 100 100"
+          preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M 4,6 C 18,2 40,4 62,2 C 78,1 90,4 97,5 C 98,18 100,42 97,65 C 96,78 98,90 96,96 C 78,98 48,100 24,97 C 12,96 4,98 2,96 C 1,80 0,52 2,28 C 3,18 2,10 4,6 Z"
+            stroke="#0509ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            vector-effect="non-scaling-stroke" />
+        </svg></span></h1>
+    <p id="intro-desc">Seoul and Nebraska.<br>Every merge creates a different result.<br>Drag frames together.</p>
+  </div>
+
+  <script>
+    // ─── constants ────────────────────────────────────────────────────────────────
+    const BLENDS = ['difference', 'exclusion', 'overlay', 'screen', 'multiply', 'soft-light', 'hard-light'];
+    const AMBIENT_VOL = 0.05;
+    const FOCUS_VOL = 0.6;
+
+    // ─── state ────────────────────────────────────────────────────────────────────
+    let cells = [];
+    let interactionCount = 0;
+    let audioUnlocked = false;
+    let fullscreenOpen = false;
+    let soundTimer = null;
+
+    let dragging = null;   // cell data being dragged
+    let dragTarget = null;   // cell data under cursor
+    let dragStartX = 0, dragStartY = 0;
+    let isDragging = false;
+
+
+    // ─── build ────────────────────────────────────────────────────────────────────
+    function buildAll() {
+      const krEl = document.getElementById('kr');
+      const nbEl = document.getElementById('nb');
+
+      for (let i = 1; i <= 16; i++) {
+        const d = makeData(`k${i}`, 'k', `video/k/k${i}.mov`, krEl);
+        cells.push(d);
+      }
+      for (let i = 1; i <= 16; i++) {
+        const d = makeData(`n${i}`, 'n', `video/n/n${i}.mov`, nbEl);
+        cells.push(d);
+      }
+    }
+
+    function makeData(id, region, src, container) {
+      const data = {
+        id, region, src, container,
+        el: null, baseVid: null, effectVid: null,
+        merged: false, mergeCount: 0,
+        colSpan: 1, rowSpan: 1,
+        blendMode: null, mergeInfo: null,
+      };
+      data.el = buildCellEl(data, container);
+      return data;
+    }
+
+    function buildCellEl(data, container) {
+      const el = document.createElement('div');
+      el.className = 'cell';
+      el.dataset.id = data.id;
+
+      const vid = document.createElement('video');
+      vid.className = 'base';
+      vid.src = data.src;
+      vid.autoplay = true;
+      vid.loop = true;
+      vid.muted = !audioUnlocked;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      vid.volume = audioUnlocked ? AMBIENT_VOL : 0;
+      vid.playbackRate = 0.45 + Math.random() * 0.35;
+      el.appendChild(vid);
+      data.baseVid = vid;
+
+      container.appendChild(el);
+
+      // play
+      vid.play().catch(() => { });
+
+      // events
+      el.addEventListener('mousedown', e => onDown(e, data));
+      el.addEventListener('dblclick', e => onDbl(e, data));
+      el.addEventListener('touchstart', e => onTouchStart(e, data), { passive: false });
+      el.addEventListener('touchmove', onTouchMove, { passive: false });
+      el.addEventListener('touchend', e => onTouchEnd(e, data), { passive: false });
+
+      return el;
+    }
+
+    // ─── drag / drop ─────────────────────────────────────────────────────────────
+    const ghost = document.getElementById('ghost');
+
+    function onDown(e, data) {
+      if (e.button !== 0 || fullscreenOpen) return;
+      dragging = data;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      isDragging = false;
+      selectCell(data);
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    }
+
+    function onMove(e) {
+      if (!dragging) return;
+      const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
+      if (!isDragging && Math.hypot(dx, dy) > 9) {
+        isDragging = true;
+        beginGhost(dragging, e.clientX, e.clientY);
+      }
+      if (isDragging) {
+        moveGhost(e.clientX, e.clientY);
+        findTarget(e.clientX, e.clientY);
+      }
+    }
+
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (isDragging && dragTarget && dragging && dragTarget !== dragging) {
+        merge(dragging, dragTarget);
+      }
+      endDrag();
+    }
+
+    // ─── touch ────────────────────────────────────────────────────────────────────
+    function onTouchStart(e, data) {
+      if (fullscreenOpen) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      dragging = data;
+      dragStartX = t.clientX;
+      dragStartY = t.clientY;
+      isDragging = false;
+    }
+
+    function onTouchMove(e) {
+      e.preventDefault();
+      if (!dragging) return;
+      const t = e.touches[0];
+      const dx = t.clientX - dragStartX, dy = t.clientY - dragStartY;
+      if (!isDragging && Math.hypot(dx, dy) > 10) {
+        isDragging = true;
+        beginGhost(dragging, t.clientX, t.clientY);
+      }
+      if (isDragging) {
+        moveGhost(t.clientX, t.clientY);
+        findTarget(t.clientX, t.clientY);
+      }
+    }
+
+    function onTouchEnd(e, data) {
+      if (isDragging && dragTarget && dragging && dragTarget !== dragging) {
+        merge(dragging, dragTarget);
+      }
+      endDrag();
+    }
+
+    // ─── ghost helpers ────────────────────────────────────────────────────────────
+    function beginGhost(data, x, y) {
+      const rect = data.el.getBoundingClientRect();
+      ghost.innerHTML = '';
+      ghost.style.cssText = `
+    position:fixed; pointer-events:none; z-index:900; opacity:0.55;
+    display:block; overflow:hidden;
+    width:${rect.width}px; height:${rect.height}px;
+    left:${x - rect.width * 0.5}px;
+    top:${y - rect.height * 0.5}px;
+    outline: 1px solid rgba(255,255,255,0.3);
+  `;
+      const v = document.createElement('video');
+      v.src = data.src;
+      v.autoplay = true; v.muted = true; v.loop = true; v.playsInline = true;
+      v.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      ghost.appendChild(v);
+      v.play().catch(() => { });
+      data.el.style.opacity = '0.35';
+    }
+
+    function moveGhost(x, y) {
+      const w = parseFloat(ghost.style.width) || 0;
+      const h = parseFloat(ghost.style.height) || 0;
+      ghost.style.left = (x - w * 0.5) + 'px';
+      ghost.style.top = (y - h * 0.5) + 'px';
+    }
+
+    function findTarget(x, y) {
+      clearTarget();
+      ghost.style.display = 'none';
+      const el = document.elementFromPoint(x, y);
+      ghost.style.display = 'block';
+      const cellEl = el?.closest?.('.cell');
+      if (!cellEl || cellEl === dragging.el) return;
+      const data = cellById(cellEl.dataset.id);
+      if (!data) return;
+      dragTarget = data;
+      data.el.classList.add('drag-over');
+    }
+
+    function clearTarget() {
+      document.querySelectorAll('.drag-over').forEach(e => e.classList.remove('drag-over'));
+      dragTarget = null;
+    }
+
+    function endDrag() {
+      isDragging = false;
+      ghost.style.display = 'none';
+      ghost.innerHTML = '';
+      if (dragging) { dragging.el.style.opacity = ''; dragging = null; }
+      clearTarget();
+    }
+
+    // ─── select ───────────────────────────────────────────────────────────────────
+    function selectCell(data) {
+      document.querySelectorAll('.cell.selected').forEach(e => e.classList.remove('selected'));
+      data.el.classList.add('selected');
+    }
+
+    // ─── merge ────────────────────────────────────────────────────────────────────
+    function merge(source, target) {
+      interactionCount++;
+      const blend = BLENDS[Math.floor(Math.random() * BLENDS.length)];
+
+      // effect layer on target
+      addEffectLayer(target, source.src, blend);
+
+      target.merged = true;
+      target.mergeCount++;
+      target.blendMode = blend;
+      target.mergeInfo = {
+        from: source.region === 'k' ? 'Korea' : 'Nebraska',
+        to: target.region === 'k' ? 'Korea' : 'Nebraska',
+        blend,
+        index: interactionCount,
+      };
+
+      growCell(target);
+
+      dissolve(source);
+      focusSound(target);
+    }
+
+    function growCell(data) {
+      data.mergeCount = (data.mergeCount || 1);
+      const n = data.mergeCount;
+      // col span grows: 2, 3, 4 (capped at 4)
+      const colSpan = Math.min(n + 1, 4);
+      // row span: 1 until n>=2 then 2, then allows 3 late stage
+      const rowSpan = n >= 3 ? 3 : n >= 1 ? 2 : 1;
+
+      data.colSpan = colSpan;
+      data.rowSpan = rowSpan;
+
+      data.el.style.transition = 'grid-column 1.6s cubic-bezier(0.4,0,0.2,1), grid-row 1.6s cubic-bezier(0.4,0,0.2,1), opacity 1.2s ease';
+      data.el.style.gridColumn = `span ${colSpan}`;
+      data.el.style.gridRow = `span ${rowSpan}`;
+    }
+
+    function addEffectLayer(target, src, blend) {
+      const wrap = document.createElement('div');
+      wrap.className = 'effect-layer';
+      wrap.style.mixBlendMode = blend;
+      wrap.style.opacity = '0';
+
+      const vid = document.createElement('video');
+      vid.src = src;
+      vid.autoplay = true; vid.loop = true;
+      vid.muted = !audioUnlocked;
+      vid.playsInline = true;
+      vid.volume = 0;
+      vid.playbackRate = 0.5 + Math.random() * 0.4;
+      vid.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+      wrap.appendChild(vid);
+      target.el.appendChild(wrap);
+      target.effectVid = vid;
+
+      vid.play().catch(() => { vid.muted = true; vid.play().catch(() => { }); });
+
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        wrap.style.opacity = '0.88';
+        wrap.style.transition = 'opacity 3s ease';
+      }));
+    }
+
+    function dissolve(data) {
+      data.el.style.transition = 'opacity 1.3s ease';
+      data.el.style.opacity = '0';
+      data.el.querySelectorAll('video').forEach(v => v.pause());
+      setTimeout(() => {
+        data.el.remove();
+        const i = cells.indexOf(data);
+        if (i > -1) cells.splice(i, 1);
+      }, 1400);
+    }
+
+    // ─── sound ────────────────────────────────────────────────────────────────────
+    function focusSound(focused) {
+      clearTimeout(soundTimer);
+      cells.forEach(d => {
+        const on = d === focused;
+        if (d.baseVid) fadeTo(d.baseVid, on ? FOCUS_VOL * 0.75 : 0.008, 2500);
+        d.el.querySelectorAll('.effect-layer video').forEach(v => {
+          fadeTo(v, on ? FOCUS_VOL * 0.55 : 0.008, 2500);
+        });
+      });
+      soundTimer = setTimeout(returnAmbient, 7000);
+    }
+
+    function returnAmbient() {
+      cells.forEach(d => {
+        if (d.baseVid) fadeTo(d.baseVid, AMBIENT_VOL, 3500);
+        d.el.querySelectorAll('.effect-layer video').forEach(v => {
+          fadeTo(v, AMBIENT_VOL * 0.4, 3500);
+        });
+      });
+    }
+
+    function fadeTo(el, target, ms) {
+      const start = el.volume;
+      const t0 = performance.now();
+      const tick = now => {
+        const p = Math.min((now - t0) / ms, 1);
+        const e = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+        el.volume = Math.max(0, Math.min(1, start + (target - start) * e));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    // ─── fullscreen ───────────────────────────────────────────────────────────────
+    const overlay = document.getElementById('overlay');
+    const fullview = document.getElementById('fullview');
+
+    function onDbl(e, data) {
+      if (!data.merged || fullscreenOpen) return;
+      openFull(data);
+    }
+
+    function openFull(data) {
+      fullscreenOpen = true;
+      fullview.innerHTML = '';
+
+      // base video
+      const base = document.createElement('video');
+      base.src = data.src;
+      base.autoplay = true; base.loop = true;
+      base.muted = !audioUnlocked;
+      base.playsInline = true;
+      base.volume = 0.7;
+      base.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;';
+      fullview.appendChild(base);
+      base.play().catch(() => { base.muted = true; base.play().catch(() => { }); });
+
+      // replicate all effect layers in the same order and blend modes
+      data.el.querySelectorAll('.effect-layer').forEach(layer => {
+        const srcVid = layer.querySelector('video');
+        if (!srcVid?.src) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'fullblend';
+        wrap.style.cssText = `position:absolute;inset:0;mix-blend-mode:${layer.style.mixBlendMode};`;
+        const eff = document.createElement('video');
+        eff.src = srcVid.src;
+        eff.autoplay = true; eff.loop = true;
+        eff.muted = !audioUnlocked;
+        eff.playsInline = true;
+        eff.volume = 0.45;
+        eff.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+        wrap.appendChild(eff);
+        fullview.appendChild(wrap);
+        eff.play().catch(() => { eff.muted = true; eff.play().catch(() => { }); });
+      });
+
+      overlay.classList.add('on');
+      fullview.classList.add('on');
+
+      // mute background
+      cells.forEach(d => {
+        if (d.baseVid) fadeTo(d.baseVid, 0.004, 1500);
+        if (d.effectVid) fadeTo(d.effectVid, 0.004, 1500);
+      });
+
+      // delay listener registration so the opening dblclick doesn't immediately close
+      setTimeout(() => {
+        overlay.addEventListener('click', closeFull, { once: true });
+        fullview.addEventListener('dblclick', closeFull, { once: true });
+      }, 400);
+    }
+
+    function closeFull() {
+      if (!fullscreenOpen) return;
+      fullscreenOpen = false;
+      overlay.classList.remove('on');
+      fullview.classList.remove('on');
+      setTimeout(() => { fullview.innerHTML = ''; }, 1000);
+      returnAmbient();
+    }
+
+    // ─── intersection observer (pause off-screen) ─────────────────────────────────
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(({ target, isIntersecting }) => {
+        target.querySelectorAll('video').forEach(v => {
+          isIntersecting ? v.play().catch(() => { }) : v.pause();
+        });
+      });
+    }, { threshold: 0.02 });
+
+    // ─── utils ────────────────────────────────────────────────────────────────────
+    function cellById(id) {
+      return cells.find(c => c.id === id);
+    }
+
+    // ─── where-box sizing ─────────────────────────────────────────────────────────
+    function fitWhereBox() {
+      const span = document.getElementById('t-where');
+      const svg = document.getElementById('where-box');
+      if (!span || !svg) return;
+      svg.style.display = 'none';
+      const range = document.createRange();
+      range.selectNode(span.firstChild);
+      const tr = range.getBoundingClientRect();
+      const sr = span.getBoundingClientRect();
+      svg.style.display = '';
+      const px = 13, pyTop = 3, pyBottom = -30;  // ← 패딩 조정 포인트
+      svg.style.left = (tr.left - sr.left - px) + 'px';
+      svg.style.top = (tr.top - sr.top - pyTop) + 'px';
+      svg.style.width = (tr.width + px * 2) + 'px';
+      svg.style.height = (tr.height + pyTop + pyBottom) + 'px';
+    }
+    if (document.fonts) document.fonts.ready.then(fitWhereBox);
+    else window.addEventListener('load', fitWhereBox);
+    window.addEventListener('resize', fitWhereBox);
+
+    // ─── intro ────────────────────────────────────────────────────────────────────
+    document.getElementById('t-where').addEventListener('click', function (e) {
+      const cx = e.clientX;
+      const cy = e.clientY;
+
+      // max radius to cover entire viewport from click point
+      const maxR = Math.hypot(
+        Math.max(cx, window.innerWidth - cx),
+        Math.max(cy, window.innerHeight - cy)
+      ) + 4;
+
+      const canvas = document.getElementById('ripple-canvas');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvas.style.display = 'block';
+      const ctx = canvas.getContext('2d');
+
+      const duration = 680; // ms
+      const t0 = performance.now();
+
+      function drawRipple(now) {
+        const p = Math.min((now - t0) / duration, 1);
+        const ease = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+        const r = ease * maxR;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#000';
+        ctx.fill();
+
+        if (p < 1) {
+          requestAnimationFrame(drawRipple);
+        } else {
+          // launch main experience within the same user-gesture call stack
+          audioUnlocked = true;
+          buildAll();
+          document.querySelectorAll('.cell').forEach(el => io.observe(el));
+
+          document.getElementById('intro').remove();
+          canvas.remove();
+        }
+      }
+
+      requestAnimationFrame(drawRipple);
+    });
+  </script>
+</body>
+
+</html>
